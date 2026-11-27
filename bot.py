@@ -130,11 +130,11 @@ def process_rule(chat, r):
     r["replied"] = r["replied"][-2000:]
 
 
-def main():
-    d = load()
-    tg("deleteWebhook")  # webhook blocks getUpdates
+def step(d):
+    tg("deleteWebhook")
     ups = tg("getUpdates", offset=d["offset"], timeout=0).get("result", [])
-    print("updates:", len(ups))
+    if ups:
+        print("updates:", len(ups))
     for up in ups:
         d["offset"] = up["update_id"] + 1
         if "message" in up:
@@ -142,15 +142,36 @@ def main():
                 handle(d, up["message"])
             except Exception as e:
                 print("handle error", e)
-    save(d)  # persist early
+    save(d)
+
+
+def comments_step(d):
     for chat, u in d["users"].items():
         for r in u["rules"]:
             try:
                 process_rule(chat, r)
             except Exception as e:
                 print("rule error", r["media_id"], e)
-                say(chat, f"خطا برای پست {r['media_id']}: {e}\nشاید توکن منقضی شده؛ دوباره /add بزن.")
+                if r.get("err") != str(e):
+                    r["err"] = str(e)
+                    say(chat, f"خطا برای پست {r['media_id']}: {e}\nشاید توکن منقضی شده؛ دوباره /add بزن.")
     save(d)
+
+
+def main():
+    import time
+    total = int(os.environ.get("RUN_SECONDS", "0"))
+    end = time.time() + total
+    d = load()
+    last_c = 0
+    while True:
+        step(d)
+        if time.time() - last_c >= 120:  # comments every 2 min
+            comments_step(d)
+            last_c = time.time()
+        if time.time() >= end:
+            break
+        time.sleep(5)
 
 
 if __name__ == "__main__":
