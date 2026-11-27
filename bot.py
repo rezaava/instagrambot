@@ -23,7 +23,10 @@ def save(d):
 
 def tg(method, **p):
     try:
-        return requests.post(f"https://api.telegram.org/bot{TG}/{method}", json=p, timeout=30).json()
+        r = requests.post(f"https://api.telegram.org/bot{TG}/{method}", json=p, timeout=30).json()
+        if not r.get("ok"):
+            print("TG API ERROR", method, r)
+        return r
     except Exception as e:
         print("tg error", e)
         return {}
@@ -129,7 +132,9 @@ def process_rule(chat, r):
 
 def main():
     d = load()
+    tg("deleteWebhook")  # webhook blocks getUpdates
     ups = tg("getUpdates", offset=d["offset"], timeout=0).get("result", [])
+    print("updates:", len(ups))
     for up in ups:
         d["offset"] = up["update_id"] + 1
         if "message" in up:
